@@ -37,9 +37,11 @@ function buildInfo() {
   };
 }
 
-// base must match the GitHub Pages project path: davidgscott.github.io/fowl_play/
+// Relative base so the same build works both under the GitHub Pages project
+// path (davidgscott.github.io/fowl_play/) and from itch.io's sandboxed host,
+// which serves the game from a different root.
 export default defineConfig({
-  base: '/fowl_play/',
+  base: './',
   define: {
     __BUILD_INFO__: JSON.stringify(buildInfo()),
   },
