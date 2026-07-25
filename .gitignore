@@ -1,5 +1,6 @@
 node_modules/
 dist/
 
-# itch.io export artifact
+# itch.io export artifacts (build zip + generated cover/screenshots)
 *.zip
+fowlplay-cover.png
