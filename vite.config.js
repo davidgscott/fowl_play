@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { execSync } from 'node:child_process';
 
 // Build stamp for the title screen's WHAT'S NEW panel. Reads the git log at
@@ -40,9 +40,18 @@ function buildInfo() {
 // Relative base so the same build works both under the GitHub Pages project
 // path (davidgscott.github.io/fowl_play/) and from itch.io's sandboxed host,
 // which serves the game from a different root.
-export default defineConfig({
-  base: './',
-  define: {
-    __BUILD_INFO__: JSON.stringify(buildInfo()),
-  },
+export default defineConfig(({ mode }) => {
+  // Public leaderboard config, injected at build time (see .env for local dev and
+  // the deploy workflow for CI). The Supabase anon key is public by design. When
+  // these are empty the game builds and plays exactly as before — the leaderboard
+  // layer disables itself.
+  const env = loadEnv(mode, process.cwd(), '');
+  return {
+    base: './',
+    define: {
+      __BUILD_INFO__: JSON.stringify(buildInfo()),
+      __SUPA_URL__: JSON.stringify(env.VITE_SUPABASE_URL || ''),
+      __SUPA_ANON_KEY__: JSON.stringify(env.VITE_SUPABASE_ANON_KEY || ''),
+    },
+  };
 });

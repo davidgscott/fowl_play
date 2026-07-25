@@ -4,3 +4,6 @@ dist/
 # itch.io export artifacts (build zip + generated cover/screenshots)
 *.zip
 fowlplay-cover.png
+
+# local leaderboard config
+.env
