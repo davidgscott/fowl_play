@@ -661,3 +661,117 @@ body.touch { touch-action: none; overscroll-behavior: none; }
   -webkit-tap-highlight-color: transparent;
 }
 .rm-toggle.reduced { color: #3cbcfc; border-color: #3cbcfc; }
+
+/* ==================================================================
+   Leaderboard + identity UI (present only when a backend is configured
+   at build time; see src/net.js / src/leaderboard-ui.js)
+   ================================================================== */
+
+/* full-screen leaderboard overlay sits above the title/game-over screens */
+#leaderboard {
+  z-index: 35;
+  justify-content: safe start;
+  gap: 14px;
+  padding: 28px 12px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  cursor: default;
+  background: rgba(6, 6, 26, 0.94); /* near-opaque so the screen underneath doesn't bleed through */
+}
+#lb-art { margin-top: 6px; }
+#lb-art canvas { image-rendering: pixelated; }
+
+#lb-list {
+  width: min(560px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lb-row {
+  display: grid;
+  grid-template-columns: 44px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(252, 252, 252, 0.55);
+  font-size: 17px;
+  letter-spacing: 1px;
+}
+.lb-row.lb-me { border-color: #f8b800; background: rgba(248, 184, 0, 0.14); }
+.lb-rank { color: #f8b800; font-weight: bold; text-align: right; }
+.lb-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-badge { color: #00c800; margin-left: 8px; }
+.lb-wave { color: #bcbcbc; font-size: 14px; }
+.lb-score { color: #fcfcfc; font-weight: bold; min-width: 72px; text-align: right; }
+.lb-empty { color: #bcbcbc; padding: 24px; text-align: center; letter-spacing: 1px; }
+
+/* identity / claim widget (shared by the overlay and the game-over panel) */
+#lb-you { width: min(560px, 94vw); }
+.lb-claim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  background: rgba(6, 6, 26, 0.6);
+  border: 3px solid #fcfcfc;
+  outline: 3px solid #000;
+}
+.lb-hint { flex-basis: 100%; text-align: center; color: #bcbcbc; font-size: 14px; letter-spacing: 1px; }
+.lb-input {
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  color: #fcfcfc;
+  background: rgba(0, 0, 0, 0.6);
+  border: 3px solid #fcfcfc;
+  outline: none;
+  padding: 9px 12px;
+  min-width: 180px;
+  text-align: center;
+}
+.lb-input::placeholder { color: #7c7c8c; }
+.lb-btn {
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 16px;
+  letter-spacing: 2px;
+  color: #fcfcfc;
+  text-shadow: 2px 2px 0 #000;
+  background: rgba(0, 120, 0, 0.6);
+  border: 3px solid #fcfcfc;
+  outline: 3px solid #000;
+  padding: 9px 20px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.lb-btn:hover { background: rgba(0, 168, 0, 0.7); }
+.lb-btn:active { transform: translateY(2px); }
+.lb-btn:disabled { opacity: 0.5; }
+
+.lb-title-btn { margin-top: 4px; }
+
+.lb-status { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.lb-youname { font-size: 20px; font-weight: bold; color: #f8b800; }
+.lb-tag { font-size: 12px; font-weight: bold; letter-spacing: 1px; padding: 3px 9px; border: 2px solid; }
+.lb-verified { color: #00c800; border-color: #00c800; }
+.lb-guest { color: #bcbcbc; border-color: #7c7c8c; }
+
+.lb-email { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.lb-coderow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.lb-msg { flex-basis: 100%; text-align: center; color: #f8b800; font-size: 13px; min-height: 16px; }
+
+/* game-over claim block */
+#go-claim { width: min(560px, 94vw); cursor: default; }
+.go-claim-inner { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.lb-posted { color: #00c800; font-size: 18px; font-weight: bold; letter-spacing: 1px; }
+
+@media (max-width: 820px) {
+  .lb-row { font-size: 15px; grid-template-columns: 36px 1fr auto auto; gap: 8px; padding: 7px 10px; }
+  .lb-input { min-width: 150px; font-size: 15px; }
+  .lb-btn { font-size: 14px; padding: 8px 16px; }
+}

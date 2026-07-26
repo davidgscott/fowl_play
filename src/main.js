@@ -8,6 +8,8 @@ import { TornadoManager } from './disaster.js';
 import { initAudio, sfx } from './audio.js';
 import { pixelTextCanvas, muzzleTexture, flakGunCanvas, aaSightCanvas, PAL } from './textures.js';
 import { isTouchDevice, initMobileControls } from './mobile.js';
+import { ensureSession } from './net.js';
+import { initLeaderboardUI, leaderboardGameOver } from './leaderboard-ui.js';
 
 // ---------- renderer at low internal resolution, upscaled with CSS ----------
 const INTERNAL_H = 270;
@@ -109,6 +111,7 @@ let score = 0;
 let money = 0; // earned per kill, spent in the shop between waves
 let wave = 0;
 let alliesRecruited = 0; // cumulative recruits this run — gates the bread sniper
+let runStart = 0; // performance.now() when the current run began (for leaderboard duration)
 let kickPitch = 0; // camera kick from lunge / firing recoil
 
 // ---- game-feel ("juice") state + tunables ----
@@ -502,6 +505,9 @@ function lockPointer() {
 }
 
 document.addEventListener('keydown', (e) => {
+  // typing in a leaderboard name/email/code field must never trigger game
+  // hotkeys (e.g. "R" restart while entering a name)
+  if (e.target instanceof HTMLInputElement) return;
   keys[e.code] = true;
   // cheat console — works from any screen (see cheatConsole)
   if (e.code === 'Backquote') { e.preventDefault(); cheatConsole(); return; }
@@ -626,6 +632,7 @@ function startGame() {
   el.paused.classList.add('hidden');
   el.hud.classList.remove('hidden');
   if (!isTouchDevice) lockPointer();
+  runStart = performance.now();
   startWave(1);
 }
 
@@ -952,6 +959,14 @@ function gameOver() {
   el.shop.classList.add('hidden');
   el.gameover.classList.remove('hidden');
   document.exitPointerLock();
+  // record the run for the leaderboard (posts now if the player already has a
+  // name, otherwise it's held until they claim it — no-op if the feature is off)
+  leaderboardGameOver({
+    score,
+    wave,
+    allies: alliesRecruited,
+    duration: Math.round((performance.now() - runStart) / 1000),
+  });
 }
 
 // ---------- combat ----------
@@ -1853,6 +1868,10 @@ if (isTouchDevice) {
   // Game over: tap anywhere to restart.
   el.gameover.addEventListener('click', () => { if (state === 'gameover') startGame(); });
 }
+
+// ---------- leaderboard (no-op unless a backend is configured at build time) ----------
+initLeaderboardUI();
+ensureSession(); // fire-and-forget: establishes an anonymous identity in the background
 
 // ---------- title attract mode ----------
 // The 3D world already renders behind the title screen; give it life with a slow
