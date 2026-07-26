@@ -157,8 +157,8 @@ function buildEmailFlow() {
 
   const codeRow = h('div', 'lb-coderow hidden');
   const codeIn = h('input', 'lb-input');
-  codeIn.type = 'text'; codeIn.placeholder = '6-DIGIT CODE';
-  codeIn.setAttribute('inputmode', 'numeric'); codeIn.maxLength = 8;
+  codeIn.type = 'text'; codeIn.placeholder = 'ENTER CODE';
+  codeIn.setAttribute('inputmode', 'numeric'); codeIn.maxLength = 10;
   const verifyBtn = h('button', 'lb-btn', 'VERIFY');
   codeRow.append(codeIn, verifyBtn);
 

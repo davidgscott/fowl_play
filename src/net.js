@@ -44,6 +44,7 @@ export function onIdentity(fn) {
 
 // ---- lazy Supabase client ----
 let clientPromise = null;
+let accessToken = null; // cached JWT, for keepalive/beacon submits on page close
 function getClient() {
   if (!leaderboardEnabled) return Promise.resolve(null);
   if (!clientPromise) {
@@ -56,8 +57,14 @@ function getClient() {
   return clientPromise;
 }
 
+function cacheSession(session) {
+  accessToken = session?.access_token || null;
+  if (session?.user) identity.userId = session.user.id;
+}
+
 // ---- session / profile ----
 // Establish (or restore) an anonymous session so every player has a durable id.
+// Safe to call more than once; it re-uses an existing session.
 export async function ensureSession() {
   const sb = await getClient();
   if (!sb) { identity.ready = true; emit(); return null; }
@@ -68,13 +75,34 @@ export async function ensureSession() {
       if (error) throw error;
       session = data.session;
     }
+    cacheSession(session);
+    sb.auth.onAuthStateChange((_evt, s) => { if (s) cacheSession(s); });
     await loadProfile(sb, session.user);
+    // push anything the player set before the session finished establishing —
+    // without this, a name/score entered too early would be cached locally and
+    // never actually reach the server.
+    await syncLocal(sb);
     return session;
   } catch (e) {
     console.warn('[leaderboard] session failed', e);
     identity.ready = true; emit();
     return null;
   }
+}
+
+// Reconcile locally-cached state to the server once we have a user id.
+async function syncLocal(sb) {
+  if (!identity.userId) return;
+  const cachedName = localStorage.getItem(NAME_KEY);
+  if (cachedName) {
+    try {
+      await sb.from('profiles').upsert({
+        id: identity.userId, display_name: cachedName, updated_at: new Date().toISOString(),
+      });
+      identity.displayName = cachedName; emit();
+    } catch (e) { console.warn('[leaderboard] name sync', e); }
+  }
+  await flushPending();
 }
 
 async function loadProfile(sb, user) {
@@ -96,22 +124,28 @@ async function loadProfile(sb, user) {
 }
 
 // ---- display name (guest tier) ----
+// Returns { ok, synced }: ok=false means a real error; synced=false means it's
+// saved locally but couldn't reach the server yet (it will on the next session).
 export async function setDisplayName(name) {
   name = (name || '').trim().replace(/\s+/g, ' ').slice(0, MAX_NAME);
-  if (!name) return false;
+  if (!name) return { ok: false };
   identity.displayName = name;
   localStorage.setItem(NAME_KEY, name);
   emit();
   const sb = await getClient();
-  if (!sb || !identity.userId) return true; // cached; syncs once online
+  if (!sb) return { ok: true, synced: false };
+  // if the anonymous session isn't up yet, establish it now rather than silently
+  // caching the name and never posting it
+  if (!identity.userId) await ensureSession();
+  if (!identity.userId) return { ok: true, synced: false };
   try {
     const { error } = await sb.from('profiles').upsert({
       id: identity.userId, display_name: name, updated_at: new Date().toISOString(),
     });
     if (error) throw error;
     await flushPending();
-    return true;
-  } catch (e) { console.warn('[leaderboard] setDisplayName', e); return false; }
+    return { ok: true, synced: true };
+  } catch (e) { console.warn('[leaderboard] setDisplayName', e); return { ok: false, error: e.message || String(e) }; }
 }
 
 // ---- scores ----
@@ -119,12 +153,35 @@ export async function setDisplayName(name) {
 export async function submitScore(run) {
   if (!identity.displayName) { queuePending(run); return false; }
   const sb = await getClient();
+  if (!identity.userId) await ensureSession();
   if (!sb || !identity.userId) { queuePending(run); return false; }
   try {
     const { error } = await sb.from('scores').insert(rowFor(run));
     if (error) throw error;
     return true;
   } catch (e) { console.warn('[leaderboard] submitScore', e); queuePending(run); return false; }
+}
+
+// Best-effort submit that survives the tab being closed/backgrounded: a raw
+// keepalive fetch with the cached token, so quitting mid-run still records the
+// score. Falls back to queuing if we can't send. The leaderboard keeps only each
+// player's best, so extra submits are harmless.
+export function submitScoreBeacon(run) {
+  if (!leaderboardEnabled) return;
+  if (!identity.userId || !identity.displayName || !accessToken) { queuePending(run); return; }
+  try {
+    fetch(`${SUPA_URL}/rest/v1/scores`, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        apikey: SUPA_ANON_KEY,
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify(rowFor(run)),
+    }).catch(() => queuePending(run));
+  } catch { queuePending(run); }
 }
 
 function rowFor(run) {

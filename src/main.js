@@ -8,7 +8,7 @@ import { TornadoManager } from './disaster.js';
 import { initAudio, sfx } from './audio.js';
 import { pixelTextCanvas, muzzleTexture, flakGunCanvas, aaSightCanvas, PAL } from './textures.js';
 import { isTouchDevice, initMobileControls } from './mobile.js';
-import { ensureSession } from './net.js';
+import { ensureSession, submitScoreBeacon } from './net.js';
 import { initLeaderboardUI, leaderboardGameOver } from './leaderboard-ui.js';
 
 // ---------- renderer at low internal resolution, upscaled with CSS ----------
@@ -112,6 +112,8 @@ let money = 0; // earned per kill, spent in the shop between waves
 let wave = 0;
 let alliesRecruited = 0; // cumulative recruits this run — gates the bread sniper
 let runStart = 0; // performance.now() when the current run began (for leaderboard duration)
+let lbBest = 0;   // highest score already checkpointed to the leaderboard this run
+let lbCheckpoint = 0; // seconds since the last mid-run leaderboard checkpoint
 let kickPitch = 0; // camera kick from lunge / firing recoil
 
 // ---- game-feel ("juice") state + tunables ----
@@ -633,6 +635,8 @@ function startGame() {
   el.hud.classList.remove('hidden');
   if (!isTouchDevice) lockPointer();
   runStart = performance.now();
+  lbBest = 0;
+  lbCheckpoint = 0;
   startWave(1);
 }
 
@@ -961,12 +965,17 @@ function gameOver() {
   document.exitPointerLock();
   // record the run for the leaderboard (posts now if the player already has a
   // name, otherwise it's held until they claim it — no-op if the feature is off)
-  leaderboardGameOver({
+  leaderboardGameOver(currentRun());
+}
+
+// snapshot of the in-progress run, for leaderboard submits
+function currentRun() {
+  return {
     score,
     wave,
     allies: alliesRecruited,
     duration: Math.round((performance.now() - runStart) / 1000),
-  });
+  };
 }
 
 // ---------- combat ----------
@@ -1873,6 +1882,19 @@ if (isTouchDevice) {
 initLeaderboardUI();
 ensureSession(); // fire-and-forget: establishes an anonymous identity in the background
 
+// Record a mid-run best when the tab is hidden or closed, so quitting a great
+// run without dying still lands on the leaderboard (best-effort keepalive send).
+function flushRunOnExit() {
+  if (state === 'playing' && score > lbBest) {
+    lbBest = score;
+    submitScoreBeacon(currentRun());
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushRunOnExit();
+});
+window.addEventListener('pagehide', flushRunOnExit);
+
 // ---------- title attract mode ----------
 // The 3D world already renders behind the title screen; give it life with a slow
 // camera pan and a small flock wheeling over the map. These birds are cosmetic —
@@ -1933,6 +1955,14 @@ function tick() {
   if (state === 'title') updateTitle(dt);
 
   if (state === 'playing') {
+    // leaderboard checkpoint: every ~20s, if the score set a new best, post it so
+    // a long run isn't lost to a crash or an abrupt quit before game over
+    lbCheckpoint += dt;
+    if (lbCheckpoint >= 20 && score > lbBest) {
+      lbCheckpoint = 0;
+      lbBest = score;
+      submitScoreBeacon(currentRun());
+    }
     grappleCd = Math.max(0, grappleCd - dt);
     lungeCd = Math.max(0, lungeCd - dt);
     for (const w of Object.values(weapons)) w.cd = Math.max(0, w.cd - dt);
